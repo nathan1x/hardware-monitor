@@ -1,0 +1,67 @@
+Menu="Utilities"
+Title="Hardware Monitor"
+Icon="heartbeat"
+Tag="heartbeat"
+Markdown="false"
+---
+<?php
+require_once '/usr/local/emhttp/plugins/hardware.monitor/view.php';
+$c = hm_cfg();
+$found = [];
+// what a script of the user's already uses, filled in only while nothing has been saved
+if (!is_file(HM_CONF . '/' . HM . '.cfg')) foreach (glob(HM_SCRIPTS . '/*/script') ?: [] as $f) {
+    $t = (string)@file_get_contents($f, false, null, 0, 262144);
+    if (!str_contains($t, 'storcli')) continue;
+    if ($c['STORCLI'] === '' && preg_match('#/[\w./-]*/storcli(64)?(?![\w/])#', $t, $m)) { $c['STORCLI'] = $m[0]; $found[basename(dirname($f))] = 1; }
+    if ($c['OUT_FILE'] === '' && preg_match('#/mnt/[\w./-]*temp[\w.-]*\.txt#', $t, $m)) { $c['OUT_FILE'] = $m[0]; $found[basename(dirname($f))] = 1; }
+}
+$e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES);
+$text = fn($k, $label, $help) => print("<dl><dt>$label:</dt><dd><input type='text' autocomplete='off' spellcheck='false' name='$k' value='{$e($c[$k])}'> <span class='hm-help'>$help</span></dd></dl>");
+$onoff = function ($k, $label, $help) use ($c) {
+    echo "<dl><dt>$label:</dt><dd><select name='$k'>";
+    foreach (['no' => 'Off', 'yes' => 'On'] as $v => $t) echo "<option value='$v'" . ($c[$k] === $v ? ' selected' : '') . ">$t</option>";
+    echo "</select> <span class='hm-help'>$help</span></dd></dl>";
+};
+?>
+<style>.hm-help{opacity:.7} #hm-out{white-space:pre-wrap;font-family:monospace} .hm-row .w36{display:inline-block;min-width:16em} .hm-days{max-width:50em;margin-top:1em}</style>
+<p>Hardware Monitor reads the HBA, the drives and the UPS every minute. You get one Unraid notification when something goes over its limit and one when it is back to normal. Version <?=HM_CODE?>.</p>
+<div id="hm-now"><?=hm_html() . hm_history()?></div>
+<form id="hm-form">
+<?php if ($found) echo '<p>Filled in from your user script ' . $e(implode(', ', array_keys($found))) . '. Nothing is used until you save.</p>'; ?>
+<div class="title"><span class="left">HBA temperature</span></div>
+<?php
+$onoff('HBA', 'Read the HBA', '');
+$text('STORCLI', 'Path of storcli64', 'Broadcom\'s own tool, which is not part of this plugin');
+$text('CONTROLLER', 'Controller number', '0 is the first one');
+$text('HBA_LIMIT', 'Warn above (°C)', 'Back to normal at 5 °C below it; 0 never warns');
+$text('OUT_FILE', 'Temperature file for fan control', 'Optional, for CoolerControl and the like: gets the temperature in thousandths of a degree every minute. While another script writes this file, the plugin holds back, and it takes over within minutes once that script is off. After ' . HM_TRIES . ' failed readings it gets ' . HM_FAILSAFE . ' °C, so that the fans run at the top of their curve');
+?>
+<div class="title"><span class="left">Drives</span></div>
+<?php
+$onoff('DRIVES', 'Watch the drives', 'From Unraid\'s own SMART readings and the system log, so it wakes no drive');
+$text('CRC_LIMIT', 'Warn at new cable errors in 24 hours', 'CRC errors of one drive. Unraid itself also warns at each rise, unless you turned that off; 0 never warns');
+$text('TIMEOUT_LIMIT', 'Warn at timeouts in 24 hours', 'Times one drive stopped answering; 0 never warns');
+?>
+<div class="title"><span class="left">UPS</span></div>
+<?php
+$onoff('UPS', 'Watch the UPS', 'Needs the NUT plugin');
+$text('UPS_NAME', 'UPS name in NUT', 'Empty takes the first one');
+$text('UPS_ERRORS', 'Warn at USB errors in 24 hours', '0 never warns');
+$text('UPS_RUNTIME', 'Warn below this runtime (minutes)', 'On mains with a full battery; 0 never warns');
+?>
+<dl><dt>&nbsp;</dt><dd><input type="submit" value="Save"> <input type="button" id="hm-check" value="Check now"> <span id="hm-msg"></span></dd></dl>
+</form>
+<p class="hm-help">Check now uses the saved settings, reads everything once, and writes and sends nothing.</p>
+<div id="hm-out"></div>
+<script>
+$('#hm-form').on('submit', function (e) {
+  e.preventDefault();
+  $('#hm-msg').text('Saving...');
+  $.post('/plugins/hardware.monitor/save.php', $(this).serialize()).done(function (d) { $('#hm-msg').html(d); }).fail(function (x) { $('#hm-msg').html('Not saved: ' + x.responseText); });
+});
+$('#hm-check').on('click', function () {
+  $('#hm-out').text('Reading...');
+  $.post('/plugins/hardware.monitor/check.php').done(function (d) { $('#hm-out').text(d); }).fail(function (x) { $('#hm-out').text('Failed: HTTP ' + x.status); });
+});
+setInterval(function () { $.get('/plugins/hardware.monitor/tile.php', {history: 1}).done(function (d) { $('#hm-now').html(d); }); }, 30000);
+</script>

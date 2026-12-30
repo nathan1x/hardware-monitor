@@ -1,0 +1,17 @@
+Menu="Dashboard:0"
+Cond="version_compare(parse_ini_file('/etc/unraid-version')['version'],'6.11.9','>')"
+---
+<?php
+require_once '/usr/local/emhttp/plugins/hardware.monitor/view.php';
+$hm_html = hm_html();
+$mytiles['hardware.monitor']['column1'] = <<<EOT
+<tbody title="Hardware Monitor">
+<tr><td><span class='tile-header'><span class='tile-header-left'><i class='fa fa-heartbeat f32'></i><div class='section'><h3 class='tile-header-main'>Hardware Monitor</h3><span>HBA, drives and UPS</span></div></span>
+<span class='tile-header-right'><span class='tile-header-right-controls'><a href='/Dashboard/Settings/HardwareMonitor' title="Go to Hardware Monitor settings"><i class='fa fa-fw fa-cog control'></i></a></span></span></span></td></tr>
+<tr><td><div id="hm-tile">$hm_html</div></td></tr>
+</tbody>
+EOT;
+?>
+<script>
+setInterval(function () { $.get('/plugins/hardware.monitor/tile.php').done(function (d) { $('#hm-tile').html(d); }); }, 30000);
+</script>

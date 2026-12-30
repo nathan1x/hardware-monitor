@@ -1,0 +1,6 @@
+#!/bin/bash
+# Unraid runs this when the array and pools are up, before Docker starts: the fan file is right again before its reader is there
+D=/usr/local/emhttp/plugins/hardware.monitor
+[ -e /boot/config/plugins/hardware.monitor/hardware.monitor.cron ] || exit 0
+/usr/local/sbin/update_cron
+HM_DELAY=0 /usr/bin/php $D/hba.php cron >/dev/null 2>&1 </dev/null &
