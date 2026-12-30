@@ -45,8 +45,8 @@ function hm_html(): string {
     $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES);
     if (!$rows) return '<div>No part is turned on yet. <a href="/Settings/HardwareMonitor">Set it up</a></div>';
     $o = '';
-    foreach ($rows as [$icon, $label, $text, $class]) $o .= "<div class='hm-row'><span class='w36'><i class='fa fa-fw fa-$icon'></i> {$e($label)}</span><span class='$class'>{$e($text)}</span></div>";
-    foreach ($alerts as $a) $o .= "<div class='hm-row orange-text'><i class='fa fa-fw fa-warning'></i> {$e($a['what'])}, since {$e(date('M j H:i', $a['since']))}</div>";
+    foreach ($rows as [$icon, $label, $text, $class]) $o .= "<div class='hm-row' style='display:flex;white-space:normal'><span style='flex:0 0 13em'><i class='fa fa-fw fa-$icon'></i> {$e($label)}</span><span class='$class' style='flex:1;min-width:0;overflow-wrap:anywhere'>{$e($text)}</span></div>";
+    foreach ($alerts as $a) $o .= "<div class='hm-row orange-text' style='white-space:normal'><i class='fa fa-fw fa-warning'></i> {$e($a['what'])}, since {$e(date('M j H:i', $a['since']))}</div>";
     return $o;
 }
 /** The last days on which something was counted */

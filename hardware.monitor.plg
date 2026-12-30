@@ -1,7 +1,7 @@
 <?xml version='1.0' standalone='yes'?>
-<PLUGIN name="hardware.monitor" author="nathan1x" version="2026.12.30" launch="Settings/HardwareMonitor" icon="heartbeat" pluginURL="https://raw.githubusercontent.com/nathan1x/hardware-monitor/main/hardware.monitor.plg" min="6.12.0">
+<PLUGIN name="hardware.monitor" author="nathan1x" version="2026.12.30a" launch="Settings/HardwareMonitor" icon="heartbeat" pluginURL="https://raw.githubusercontent.com/nathan1x/hardware-monitor/main/hardware.monitor.plg" min="6.12.0">
 <CHANGES>
-###2026.12.30
+###2026.12.30a
 - First version: HBA temperature with a fan control file, drive cable errors and timeouts, UPS connection and battery.
 </CHANGES>
 <FILE Run="/bin/bash">
@@ -28,7 +28,7 @@ UPS_RUNTIME="10"
 <INLINE><![CDATA[<?php
 // Shared by the parts of Hardware Monitor. The parts run as separate processes with separate state, so one failing leaves the other running.
 const HM = 'hardware.monitor';
-const HM_CODE = '2026.12.30'; // build.sh fills it in
+const HM_CODE = '2026.12.30a'; // build.sh fills it in
 $hm_env = fn($k, $d) => getenv($k) ?: $d;
 define('HM_CONF', $hm_env('HM_CONF', '/boot/config/plugins/' . HM));   // kept over a reboot, written rarely
 define('HM_RUN', $hm_env('HM_RUN', '/var/run/' . HM));                 // in RAM, written every minute
@@ -526,8 +526,8 @@ function hm_html(): string {
     $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES);
     if (!$rows) return '<div>No part is turned on yet. <a href="/Settings/HardwareMonitor">Set it up</a></div>';
     $o = '';
-    foreach ($rows as [$icon, $label, $text, $class]) $o .= "<div class='hm-row'><span class='w36'><i class='fa fa-fw fa-$icon'></i> {$e($label)}</span><span class='$class'>{$e($text)}</span></div>";
-    foreach ($alerts as $a) $o .= "<div class='hm-row orange-text'><i class='fa fa-fw fa-warning'></i> {$e($a['what'])}, since {$e(date('M j H:i', $a['since']))}</div>";
+    foreach ($rows as [$icon, $label, $text, $class]) $o .= "<div class='hm-row' style='display:flex;white-space:normal'><span style='flex:0 0 13em'><i class='fa fa-fw fa-$icon'></i> {$e($label)}</span><span class='$class' style='flex:1;min-width:0;overflow-wrap:anywhere'>{$e($text)}</span></div>";
+    foreach ($alerts as $a) $o .= "<div class='hm-row orange-text' style='white-space:normal'><i class='fa fa-fw fa-warning'></i> {$e($a['what'])}, since {$e(date('M j H:i', $a['since']))}</div>";
     return $o;
 }
 /** The last days on which something was counted */
@@ -614,7 +614,7 @@ $onoff = function ($k, $label, $help) use ($c) {
     echo "</select> <span class='hm-help'>$help</span></dd></dl>";
 };
 ?>
-<style>.hm-help{opacity:.7} #hm-out{white-space:pre-wrap;font-family:monospace} .hm-row .w36{display:inline-block;min-width:16em} .hm-days{max-width:50em;margin-top:1em}</style>
+<style>.hm-help{opacity:.7} #hm-out{white-space:pre-wrap;font-family:monospace} .hm-days{max-width:50em;margin-top:1em}</style>
 <p>Hardware Monitor reads the HBA, the drives and the UPS every minute. You get one Unraid notification when something goes over its limit and one when it is back to normal. Version <?=HM_CODE?>.</p>
 <div id="hm-now"><?=hm_html() . hm_history()?></div>
 <form id="hm-form">

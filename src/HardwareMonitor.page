@@ -23,7 +23,7 @@ $onoff = function ($k, $label, $help) use ($c) {
     echo "</select> <span class='hm-help'>$help</span></dd></dl>";
 };
 ?>
-<style>.hm-help{opacity:.7} #hm-out{white-space:pre-wrap;font-family:monospace} .hm-row .w36{display:inline-block;min-width:16em} .hm-days{max-width:50em;margin-top:1em}</style>
+<style>.hm-help{opacity:.7} #hm-out{white-space:pre-wrap;font-family:monospace} .hm-days{max-width:50em;margin-top:1em}</style>
 <p>Hardware Monitor reads the HBA, the drives and the UPS every minute. You get one Unraid notification when something goes over its limit and one when it is back to normal. Version <?=HM_CODE?>.</p>
 <div id="hm-now"><?=hm_html() . hm_history()?></div>
 <form id="hm-form">
