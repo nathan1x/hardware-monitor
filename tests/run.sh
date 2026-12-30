@@ -134,6 +134,20 @@ log 'kernel: sd 1:0:7:0: [sdy] Attached SCSI disk'; log 'sshd[1]: timeout for sd
 
 printf '{"crc":[],"tmo":"x","usb":[],"days":[],"alerts":[],"crcev":[],"first":1}' >$T/bad; cp $R/watch.json $T/good; cp $T/bad $R/watch.json; watch; watch; ok "a fault in this part is reported once, and does not stop the HBA part" "[ \$(notes | grep -c 'has a fault') = 1 ] && hba && [ \$(get) = 60000 ]"; cp $T/good $R/watch.json; notes >/dev/null
 
+echo "== slow wake-ups"
+cp $L $T/log; cp $R/watch.json $T/good; cp $C/history.json $T/hist; cdb() { log "kernel: sd 1:0:7:0: [sdy] tag#2436 CDB: $1" "$2"; }; E3='opcode=0x85 85 06 20 00 00 00 00 00 00 00 00 00 00 40 e3 00'; AB='kernel: sd 1:0:7:0: attempting task abort!scmd(0x000000005e806818), outstanding for 15111 ms & timeout 15000 ms'
+php -r '$f = $argv[1]; $s = json_decode(file_get_contents($f), true); $s["tmo"] = $s["alerts"] = $s["crcev"] = []; file_put_contents($f, json_encode($s));' $R/watch.json; : >$T/notes
+log 'emhttpd: spinning up /dev/sdy' '-5 hours'; log "$AB" '-5 hours'; cdb "$E3" '-5 hours'; log 'kernel: sd 1:0:7:0: task abort: SUCCESS scmd(0x000000005e806818)' '-5 hours'; watch; watch
+ok "one slow wake-up: counted, but no notification and nothing on the tile" "[ -z \"\$(notes)\" ] && grep -q '\"wake\":1' $R/watch.json && php $D/tile.php | grep -q ' 0 timeouts' && php $D/watch.php check | grep -q 'Disk 5: 1 slow wake-ups'"
+log "$AB" '-4 hours'; cdb "$E3" '-4 hours'; watch; ok "a second one in 24 hours: one warning" "[ \$(notes | grep -c 'Disk 5 (sdy) is often slow to wake up.*|warning|') = 1 ]"
+log "$AB" '-3 hours'; cdb 'opcode=0x88 88 00 00 00 00 00 12 34 56 78 00 00 00 08 00 00' '-3 hours'; watch; ok "a read that stalls still warns at the first time" "[ \$(notes | grep -c 'Disk 5 (sdy) stopped answering.*1 time in') = 1 ]"
+reset() { php -r '$f = $argv[1]; $s = json_decode(file_get_contents($f), true); $s["tmo"] = $s["alerts"] = $s["wake"] = $s["crcev"] = []; file_put_contents($f, json_encode($s));' $R/watch.json; }; reset
+log "$AB" '-2 hours'; cdb 'opcode=0x85 85 08 0e 00 d0 00 01 00 00 00 4f 00 c2 00 b0 00' '-2 hours'; watch; ok "so does a SMART read" "notes | grep -q 'stopped answering'"; reset
+log "$AB" '-100 minutes'; cdb "$E3" '-100 minutes'; log 'kernel: sd 1:0:7:0: attempting device reset! scmd(0x000000005e806818)' '-100 minutes'; cdb "$E3" '-100 minutes'; watch; ok "and a wake-up that needs a reset" "notes | grep -q 'stopped answering'"; reset
+log "$AB" '-80 minutes'; watch; ok "and one whose command the log does not name" "notes | grep -q 'stopped answering'"; reset
+log "$AB"; watch; a=$(notes); cdb "$E3"; watch; ok "a command named only after a run has started is still seen as a wake-up" "[ -z \"\$a\$(notes)\" ] && ! grep -q '\"open\":{' $R/watch.json"
+cat $T/log >$L; cp $T/good $R/watch.json; cp $T/hist $C/history.json; watch; notes >/dev/null
+
 echo "== UPS"
 for i in 1 2 3 4; do log "usbhid-ups[123]: nut_libusb_get_report: Input/Output Error"; done; watch; ok "4 USB errors: quiet" "[ -z \"\$(notes)\" ]"
 mv $L $L.1; echo "$(date '+%b %e %H:%M:%S') tower usbhid-ups[123]: nut_libusb_get_report: Input/Output Error" >>$L.1; log "usbhid-ups[123]: nut_libusb_get_report: Input/Output Error"

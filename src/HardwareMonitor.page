@@ -41,6 +41,7 @@ $text('OUT_FILE', 'Temperature file for fan control', 'Optional, for CoolerContr
 $onoff('DRIVES', 'Watch the drives', 'From Unraid\'s own SMART readings and the system log, so it wakes no drive');
 $text('CRC_LIMIT', 'Warn at new cable errors in 24 hours', 'CRC errors of one drive. Unraid itself also warns at each rise, unless you turned that off; 0 never warns');
 $text('TIMEOUT_LIMIT', 'Warn at timeouts in 24 hours', 'Times one drive stopped answering; 0 never warns');
+$text('WAKE_LIMIT', 'Warn at slow wake-ups in 24 hours', 'Times one drive took too long to spin up. Below this it only goes in the system log and the table above; 0 never warns');
 ?>
 <div class="title"><span class="left">UPS</span></div>
 <?php

@@ -8,6 +8,10 @@ cat <<X
 <PLUGIN name="hardware.monitor" author="nathan1x" version="$V" launch="Settings/HardwareMonitor" icon="heartbeat" pluginURL="https://raw.githubusercontent.com/nathan1x/hardware-monitor/main/hardware.monitor.plg" min="6.12.0">
 <CHANGES>
 ###$V
+- A drive that is slow to wake up once is only logged. Twice in 24 hours still warns, with a limit of its own.
+- Any other time a drive stops answering warns as before.
+
+###2026.12.30b
 - Fixed: a reading could be taken for a hanging storcli right after it started. Three of those in a row set the fans to full speed for no reason.
 - Every failed reading is in the system log, with how long it took.
 - The first count of UPS errors covers the whole last 24 hours.

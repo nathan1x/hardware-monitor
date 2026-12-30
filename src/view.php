@@ -52,7 +52,7 @@ function hm_html(): string {
 /** The last days on which something was counted */
 function hm_history(): string {
     $days = array_slice(array_reverse(hm_load(HM_RUN . '/watch.json')['days'] ?? [], true), 0, 14, true);
-    $o = "<table class='hm-days'><thead><tr><td>Day</td><td>New cable errors</td><td>Drive timeouts</td><td>UPS USB errors</td></tr></thead><tbody>";
-    foreach ($days as $d => $n) $o .= '<tr><td>' . htmlspecialchars($d) . '</td><td>' . (int)($n['crc'] ?? 0) . '</td><td>' . (int)($n['timeout'] ?? 0) . '</td><td>' . (int)($n['ups'] ?? 0) . '</td></tr>';
+    $o = "<table class='hm-days'><thead><tr><td>Day</td><td>New cable errors</td><td>Drive timeouts</td><td>Slow wake-ups</td><td>UPS USB errors</td></tr></thead><tbody>";
+    foreach ($days as $d => $n) $o .= '<tr><td>' . htmlspecialchars($d) . '</td><td>' . (int)($n['crc'] ?? 0) . '</td><td>' . (int)($n['timeout'] ?? 0) . '</td><td>' . (int)($n['wake'] ?? 0) . '</td><td>' . (int)($n['ups'] ?? 0) . '</td></tr>';
     return $days ? "$o</tbody></table>" : '';
 }

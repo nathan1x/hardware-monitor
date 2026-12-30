@@ -25,6 +25,7 @@ Needs Unraid 6.12 or newer. The HBA part needs Broadcom's `storcli64`, which you
 | HBA | `storcli64 /cN show temperature`, every minute | It is above the limit (65 °C), or cannot be read three times in a row |
 | Drives: cable errors | SMART attribute 199, from the copy Unraid already keeps | One drive gets 10 new CRC errors in 24 hours |
 | Drives: timeouts | The system log | One drive stops answering |
+| Drives: slow wake-ups | The system log | One drive takes too long to spin up twice in 24 hours; a single time is only logged |
 | UPS: connection | The system log | NUT's USB driver logs 50 errors in 24 hours |
 | UPS: state | `upsc`, every minute | NUT gets no data for 5 minutes, the UPS asks for a new battery, or a full battery would last less than 10 minutes |
 
