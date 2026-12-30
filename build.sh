@@ -8,6 +8,12 @@ cat <<X
 <PLUGIN name="hardware.monitor" author="nathan1x" version="$V" launch="Settings/HardwareMonitor" icon="heartbeat" pluginURL="https://raw.githubusercontent.com/nathan1x/hardware-monitor/main/hardware.monitor.plg" min="6.12.0">
 <CHANGES>
 ###$V
+- Fixed: a reading could be taken for a hanging storcli right after it started. Three of those in a row set the fans to full speed for no reason.
+- Every failed reading is in the system log, with how long it took.
+- The first count of UPS errors covers the whole last 24 hours.
+- Clearer notifications.
+
+###2026.12.30a
 - First version: HBA temperature with a fan control file, drive cable errors and timeouts, UPS connection and battery.
 </CHANGES>
 X

@@ -5,11 +5,16 @@
 //   release stops writing the file: see hm_release
 require_once __DIR__ . '/lib.php';
 
+/** A process as 'pid start-time', or '' when it has ended. Never by its command line: that looks empty for a moment whenever a process starts a program */
+function hm_process(int $pid): string {
+    // the start time is the 20th field after the name, which can hold spaces and brackets itself
+    $f = explode(' ', substr((string)strrchr((string)@file_get_contents("/proc/$pid/stat"), ')'), 2));
+    return $pid > 0 && isset($f[19]) && !in_array($f[0], ['Z', 'X']) ? "$pid $f[19]" : '';
+}
 /** Is the storcli of an earlier run still there? One stuck in the kernel cannot be killed, and more of them would not help */
 function hm_running(string $pidfile): bool {
-    $pid = (int)@file_get_contents($pidfile);
-    return $pid > 0 && preg_match('/\) ([A-Z])/', (string)@file_get_contents("/proc/$pid/stat"), $m) && $m[1] !== 'Z'
-        && str_contains((string)@file_get_contents("/proc/$pid/cmdline"), 'storcli');
+    $was = trim((string)@file_get_contents($pidfile));
+    return $was !== '' && hm_process((int)$was) === $was;
 }
 /** Degrees, or an exception that says why not. storcli runs on its own: this process never waits for it without end */
 function hm_hba_temp(array $c, string $tag): int {
@@ -22,7 +27,7 @@ function hm_hba_temp(array $c, string $tag): int {
     $out = "$dir/out." . getmypid();
     $pid = (int)exec('cd ' . escapeshellarg($dir) . " && { setsid timeout -k 3 $limit " . escapeshellarg($c['STORCLI']) . ' /c' . (int)$c['CONTROLLER']
         . ' show temperature >' . escapeshellarg($out) . ' 2>&1 </dev/null & echo $!; }');
-    file_put_contents("$dir/pid", $pid);
+    file_put_contents("$dir/pid", hm_process($pid));
     for ($end = microtime(true) + $limit + 5; hm_running("$dir/pid") && microtime(true) < $end;) usleep(100000);
     $stuck = hm_running("$dir/pid");
     $text = (string)@file_get_contents($out);
@@ -52,10 +57,15 @@ function hm_hba_run(array $c): void {
     $s['at'] = time();
     if (!hm_array_started()) { $s['state'] = 'waiting'; hm_save($file, json_encode($s)); return; }
     $name = "HBA {$c['CONTROLLER']}";
+    $began = microtime(true);
     try {
         $s['temp'] = hm_hba_temp($c, 'run');
         [$s['state'], $s['good'], $s['fails'], $s['why']] = ['ok', time(), 0, ''];
-    } catch (Throwable $e) { [$s['state'], $s['why']] = ['failed', $e->getMessage()]; $s['fails']++; }
+    } catch (Throwable $e) {
+        [$s['state'], $s['why']] = ['failed', $e->getMessage()];
+        $s['fails']++;
+        hm_log(sprintf('%s reading failed, %d in a row, after %.1f s: %s', $name, $s['fails'], microtime(true) - $began, $s['why']));
+    }
     $lost = $s['fails'] >= HM_TRIES;
 
     $s['writer'] = 'off';

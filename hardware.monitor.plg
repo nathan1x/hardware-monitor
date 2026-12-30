@@ -1,6 +1,12 @@
 <?xml version='1.0' standalone='yes'?>
-<PLUGIN name="hardware.monitor" author="nathan1x" version="2026.12.30a" launch="Settings/HardwareMonitor" icon="heartbeat" pluginURL="https://raw.githubusercontent.com/nathan1x/hardware-monitor/main/hardware.monitor.plg" min="6.12.0">
+<PLUGIN name="hardware.monitor" author="nathan1x" version="2026.12.30b" launch="Settings/HardwareMonitor" icon="heartbeat" pluginURL="https://raw.githubusercontent.com/nathan1x/hardware-monitor/main/hardware.monitor.plg" min="6.12.0">
 <CHANGES>
+###2026.12.30b
+- Fixed: a reading could be taken for a hanging storcli right after it started. Three of those in a row set the fans to full speed for no reason.
+- Every failed reading is in the system log, with how long it took.
+- The first count of UPS errors covers the whole last 24 hours.
+- Clearer notifications.
+
 ###2026.12.30a
 - First version: HBA temperature with a fan control file, drive cable errors and timeouts, UPS connection and battery.
 </CHANGES>
@@ -28,7 +34,7 @@ UPS_RUNTIME="10"
 <INLINE><![CDATA[<?php
 // Shared by the parts of Hardware Monitor. The parts run as separate processes with separate state, so one failing leaves the other running.
 const HM = 'hardware.monitor';
-const HM_CODE = '2026.12.30a'; // build.sh fills it in
+const HM_CODE = '2026.12.30b'; // build.sh fills it in
 $hm_env = fn($k, $d) => getenv($k) ?: $d;
 define('HM_CONF', $hm_env('HM_CONF', '/boot/config/plugins/' . HM));   // kept over a reboot, written rarely
 define('HM_RUN', $hm_env('HM_RUN', '/var/run/' . HM));                 // in RAM, written every minute
@@ -84,7 +90,7 @@ function hm_notify(string $key, string $subject, string $text, string $level): v
 function hm_alert(array &$alerts, string $key, ?bool $bad, string $subject, string $text, string $level = 'warning', string $ok = ''): void {
     if ($bad === null || $bad === isset($alerts[$key])) return;
     if ($bad) { $alerts[$key] = ['since' => time(), 'what' => $subject]; hm_notify($key, $subject, $text, $level); }
-    else { $was = $alerts[$key]['what']; unset($alerts[$key]); hm_notify($key, 'Back to normal: ' . $was, $ok ?: 'The problem has ended.', 'normal'); }
+    else { $was = $alerts[$key]['what']; unset($alerts[$key]); hm_notify($key, 'Solved: ' . $was, $ok ?: 'The problem has ended.', 'normal'); }
 }
 
 function hm_array_started(): bool {
@@ -157,11 +163,16 @@ function hm_release(): string {
 //   release stops writing the file: see hm_release
 require_once __DIR__ . '/lib.php';
 
+/** A process as 'pid start-time', or '' when it has ended. Never by its command line: that looks empty for a moment whenever a process starts a program */
+function hm_process(int $pid): string {
+    // the start time is the 20th field after the name, which can hold spaces and brackets itself
+    $f = explode(' ', substr((string)strrchr((string)@file_get_contents("/proc/$pid/stat"), ')'), 2));
+    return $pid > 0 && isset($f[19]) && !in_array($f[0], ['Z', 'X']) ? "$pid $f[19]" : '';
+}
 /** Is the storcli of an earlier run still there? One stuck in the kernel cannot be killed, and more of them would not help */
 function hm_running(string $pidfile): bool {
-    $pid = (int)@file_get_contents($pidfile);
-    return $pid > 0 && preg_match('/\) ([A-Z])/', (string)@file_get_contents("/proc/$pid/stat"), $m) && $m[1] !== 'Z'
-        && str_contains((string)@file_get_contents("/proc/$pid/cmdline"), 'storcli');
+    $was = trim((string)@file_get_contents($pidfile));
+    return $was !== '' && hm_process((int)$was) === $was;
 }
 /** Degrees, or an exception that says why not. storcli runs on its own: this process never waits for it without end */
 function hm_hba_temp(array $c, string $tag): int {
@@ -174,7 +185,7 @@ function hm_hba_temp(array $c, string $tag): int {
     $out = "$dir/out." . getmypid();
     $pid = (int)exec('cd ' . escapeshellarg($dir) . " && { setsid timeout -k 3 $limit " . escapeshellarg($c['STORCLI']) . ' /c' . (int)$c['CONTROLLER']
         . ' show temperature >' . escapeshellarg($out) . ' 2>&1 </dev/null & echo $!; }');
-    file_put_contents("$dir/pid", $pid);
+    file_put_contents("$dir/pid", hm_process($pid));
     for ($end = microtime(true) + $limit + 5; hm_running("$dir/pid") && microtime(true) < $end;) usleep(100000);
     $stuck = hm_running("$dir/pid");
     $text = (string)@file_get_contents($out);
@@ -204,10 +215,15 @@ function hm_hba_run(array $c): void {
     $s['at'] = time();
     if (!hm_array_started()) { $s['state'] = 'waiting'; hm_save($file, json_encode($s)); return; }
     $name = "HBA {$c['CONTROLLER']}";
+    $began = microtime(true);
     try {
         $s['temp'] = hm_hba_temp($c, 'run');
         [$s['state'], $s['good'], $s['fails'], $s['why']] = ['ok', time(), 0, ''];
-    } catch (Throwable $e) { [$s['state'], $s['why']] = ['failed', $e->getMessage()]; $s['fails']++; }
+    } catch (Throwable $e) {
+        [$s['state'], $s['why']] = ['failed', $e->getMessage()];
+        $s['fails']++;
+        hm_log(sprintf('%s reading failed, %d in a row, after %.1f s: %s', $name, $s['fails'], microtime(true) - $began, $s['why']));
+    }
     $lost = $s['fails'] >= HM_TRIES;
 
     $s['writer'] = 'off';
@@ -300,6 +316,7 @@ function hm_syslog(array &$s, int $now): Generator {
     $files = [];
     $ino = @fileinode(HM_SYSLOG);
     if (isset($s['ino']) && $ino !== $s['ino'] && @fileinode(HM_SYSLOG . '.1') === $s['ino']) $files[] = [HM_SYSLOG . '.1', $s['pos']];
+    if (!isset($s['ino']) && is_file(HM_SYSLOG . '.1')) $files[] = [HM_SYSLOG . '.1', 0]; // the first run: the last 24 hours can reach into it
     $from = isset($s['ino']) && $ino === $s['ino'] && $s['pos'] <= @filesize(HM_SYSLOG) ? $s['pos'] : 0;
     $files[] = [HM_SYSLOG, $from];
     // without a position, lines up to the last time seen were counted before the plugin was put in again
@@ -413,7 +430,7 @@ function hm_watch_alerts(array $c, array &$s, array $drives): void {
     }
     if ($c['UPS'] === 'yes') {
         $n = $hm_sum($s['usb']);
-        hm_alert($a, 'ups-usb', hm_over($n, (int)$c['UPS_ERRORS']), 'UPS connection has many errors', "$n USB errors in 24 hours. Try another USB port or cable: a UPS that is not heard cannot shut the server down in time.", 'warning', "$n USB errors in the last 24 hours.");
+        hm_alert($a, 'ups-usb', hm_over($n, (int)$c['UPS_ERRORS']), 'UPS connection has many errors', "$n USB errors in 24 hours. Some UPS models log many while they work normally. If it is far more than usual, try another USB port or cable.", 'warning', "$n USB errors in the last 24 hours.");
         hm_alert($a, 'ups-silent', $s['upsfails'] >= 5 ? true : ($s['upsfails'] === 0 ? false : null), 'UPS is not reporting', "{$s['upswhy']}. A power cut may not shut the server down cleanly.", 'alert', 'The UPS reports again.');
         $st = explode(' ', $s['ups']['ups.status'] ?? '');
         if ($s['ups']) hm_alert($a, 'ups-battery', in_array('RB', $st), 'UPS asks for a new battery', 'It reports that its battery has to be replaced.', 'warning', 'It no longer asks for a new battery.');

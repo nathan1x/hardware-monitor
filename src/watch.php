@@ -38,6 +38,7 @@ function hm_syslog(array &$s, int $now): Generator {
     $files = [];
     $ino = @fileinode(HM_SYSLOG);
     if (isset($s['ino']) && $ino !== $s['ino'] && @fileinode(HM_SYSLOG . '.1') === $s['ino']) $files[] = [HM_SYSLOG . '.1', $s['pos']];
+    if (!isset($s['ino']) && is_file(HM_SYSLOG . '.1')) $files[] = [HM_SYSLOG . '.1', 0]; // the first run: the last 24 hours can reach into it
     $from = isset($s['ino']) && $ino === $s['ino'] && $s['pos'] <= @filesize(HM_SYSLOG) ? $s['pos'] : 0;
     $files[] = [HM_SYSLOG, $from];
     // without a position, lines up to the last time seen were counted before the plugin was put in again
@@ -151,7 +152,7 @@ function hm_watch_alerts(array $c, array &$s, array $drives): void {
     }
     if ($c['UPS'] === 'yes') {
         $n = $hm_sum($s['usb']);
-        hm_alert($a, 'ups-usb', hm_over($n, (int)$c['UPS_ERRORS']), 'UPS connection has many errors', "$n USB errors in 24 hours. Try another USB port or cable: a UPS that is not heard cannot shut the server down in time.", 'warning', "$n USB errors in the last 24 hours.");
+        hm_alert($a, 'ups-usb', hm_over($n, (int)$c['UPS_ERRORS']), 'UPS connection has many errors', "$n USB errors in 24 hours. Some UPS models log many while they work normally. If it is far more than usual, try another USB port or cable.", 'warning', "$n USB errors in the last 24 hours.");
         hm_alert($a, 'ups-silent', $s['upsfails'] >= 5 ? true : ($s['upsfails'] === 0 ? false : null), 'UPS is not reporting', "{$s['upswhy']}. A power cut may not shut the server down cleanly.", 'alert', 'The UPS reports again.');
         $st = explode(' ', $s['ups']['ups.status'] ?? '');
         if ($s['ups']) hm_alert($a, 'ups-battery', in_array('RB', $st), 'UPS asks for a new battery', 'It reports that its battery has to be replaced.', 'warning', 'It no longer asks for a new battery.');

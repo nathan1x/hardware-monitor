@@ -57,7 +57,7 @@ function hm_notify(string $key, string $subject, string $text, string $level): v
 function hm_alert(array &$alerts, string $key, ?bool $bad, string $subject, string $text, string $level = 'warning', string $ok = ''): void {
     if ($bad === null || $bad === isset($alerts[$key])) return;
     if ($bad) { $alerts[$key] = ['since' => time(), 'what' => $subject]; hm_notify($key, $subject, $text, $level); }
-    else { $was = $alerts[$key]['what']; unset($alerts[$key]); hm_notify($key, 'Back to normal: ' . $was, $ok ?: 'The problem has ended.', 'normal'); }
+    else { $was = $alerts[$key]['what']; unset($alerts[$key]); hm_notify($key, 'Solved: ' . $was, $ok ?: 'The problem has ended.', 'normal'); }
 }
 
 function hm_array_started(): bool {

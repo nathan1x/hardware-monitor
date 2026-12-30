@@ -2,7 +2,7 @@
 # Installs the .plg the way Unraid's installer does (files that exist are skipped) in a private namespace, then runs every part
 # against stand-ins for storcli, NUT, the drives' SMART tables and the system log. No real hardware is touched. Needs root, PHP and unshare.
 if [ "$1" != in ]; then exec unshare -mpf --mount-proc bash "$0" in "${PLG:-$(cd "$(dirname "$0")/.." && pwd)/hardware.monitor.plg}"; fi
-cp "$2" /tmp/hm.plg; mkdir -p /boot /mnt /usr/local/emhttp /var/local /var/log
+exec 3<"$2"; mount -t tmpfs t /tmp; cat <&3 >/tmp/hm.plg; exec 3<&-; mkdir -p /boot /mnt /usr/local/emhttp /var/local /var/log
 for m in /boot /mnt /usr/local/emhttp /var/local /var/log /run; do mount -t tmpfs t $m; done; [ -L /var/run ] || mount --bind /run /var/run
 T=$(mktemp -d); mkdir $T/bin
 D=/usr/local/emhttp/plugins/hardware.monitor; C=/boot/config/plugins/hardware.monitor; R=/var/run/hardware.monitor; S=/var/local/emhttp
@@ -98,10 +98,10 @@ echo "== failures"
 echo none >$T/hba; hba; hba; ok "two failed readings keep the last temperature and stay quiet" "[ \$(get) = 44000 ] && [ -z \"\$(notes)\" ]"
 hba; n=$(notes); ok "the third writes 100 °C and sends one alert" "[ \$(get) = 100000 ] && [ \$(echo \"\$n\" | grep -c 'cannot be read.*|alert|') = 1 ] && echo \"\$n\" | grep -q 'not found'"
 hba; ok "no second alert" "[ \$(get) = 100000 ] && [ -z \"\$(notes)\" ]"
-echo 45 >$T/hba; hba; ok "a good reading puts it right, with one notice" "[ \$(get) = 45000 ] && notes | grep -q 'Back to normal.*|normal|'"
+echo 45 >$T/hba; hba; ok "a good reading puts it right, with one notice" "[ \$(get) = 45000 ] && notes | grep -q 'Solved.*|normal|'"
 for v in empty 0 255; do echo 45 >$T/hba; hba; echo $v >$T/hba; hba; ok "reading '$v' counts as a failure" "[ \$(get) = 45000 ] && grep -q '\"state\":\"failed\"' $R/hba.json"; done
 notes >/dev/null; echo 45 >$T/hba; hba; echo hang >$T/hba; s=$SECONDS; hba; ok "a storcli that hangs is stopped" "[ $((SECONDS-s)) -lt 6 ] && ! pgrep -f tools/storcli64 && grep -q failed $R/hba.json"
-bash -c 'exec -a storcli64 sleep 50' & sleep .2; echo $! >$R/storcli-run/pid; n=$(wc -l <$T/calls); echo 45 >$T/hba; hba; hba; hba
+bash -c 'exec -a storcli64 sleep 50' & sleep .2; echo "$! $(sed 's/.*) //' /proc/$!/stat | cut -d' ' -f20)" >$R/storcli-run/pid; n=$(wc -l <$T/calls); echo 45 >$T/hba; hba; hba; hba
 ok "one that cannot be stopped is not started again, and the fail-safe is written" "[ \$(wc -l <$T/calls) = $n ] && [ \$(get) = 100000 ]"; kill %1; wait 2>/dev/null; hba; notes >/dev/null
 ok "storcli runs in the plugin's own folder" "[ -z \"\$(grep -v '^$R/storcli' $T/calls)\" ] || { grep -v '^/run/hardware.monitor/storcli' $T/calls | grep . ; [ \$? = 1 ]; }"
 sed -i 's/Started/Stopped/' $S/var.ini; rm $OUT; echo none >$T/hba; for i in 1 2 3 4; do hba; done; ok "nothing is written or sent while the array is stopped" "[ ! -e $OUT ] && [ -z \"\$(notes)\" ]"; sed -i 's/Stopped/Started/' $S/var.ini
@@ -109,14 +109,17 @@ echo 45 >$T/hba; hba; ok "after the start it writes again" "[ \$(get) = 45000 ]"
 echo '{broken' >$R/hba.json; hba; ok "a damaged state file does not stop it" "[ \$(get) = 45000 ]"
 echo "my notes, not a temperature at all, honestly" >$OUT; for i in 1 2 3; do age 300; hba; done; ok "a file that turned into something else is not overwritten, and reported" "grep -q notes $OUT && notes | grep -q 'cannot be written.*|alert|'"; echo 1000 >$OUT; age 300; hba; notes >/dev/null
 
+printf '#!/usr/bin/perl\n$0 = "x"; select(undef, undef, undef, 1); exec @ARGV;\n' >$T/bin/setsid; chmod +x $T/bin/setsid
+echo 47 >$T/hba; age 300; hba; ok "a storcli that is still starting is waited for, not taken for one that hangs" "[ \$(get) = 47000 ] && grep -q '\"state\":\"ok\"' $R/hba.json"; rm $T/bin/setsid
+
 echo "== temperature limit"
 echo 65 >$T/hba; hba; ok "at the limit: quiet" "[ -z \"\$(notes)\" ]"; echo 66 >$T/hba; hba; ok "above it: one warning" "[ \$(notes | grep -c 'is hot.*|warning|') = 1 ]"
-hba; echo 62 >$T/hba; hba; ok "no more while it is hot or just below" "[ -z \"\$(notes)\" ]"; echo 60 >$T/hba; hba; ok "5 below: one notice" "[ \$(notes | grep -c 'Back to normal.*|normal|') = 1 ]"
+hba; echo 62 >$T/hba; hba; ok "no more while it is hot or just below" "[ -z \"\$(notes)\" ]"; echo 60 >$T/hba; hba; ok "5 below: one notice" "[ \$(notes | grep -c 'Solved.*|normal|') = 1 ]"
 
 echo "== the other part steps in"
 watch; notes >/dev/null; old=$(($(date +%s)-400)); sed -i -E "s/\"at\":[0-9]+/\"at\":$old/" $R/hba.json; sed -i -E "s/\"first\":[0-9]+/\"first\":$old/" $R/watch.json; touch -d "-400 seconds" $C/hardware.monitor.cfg; age 400
 watch; ok "readings have stopped: the watcher writes 100 °C and sends an alert" "[ \$(get) = 100000 ] && notes | grep -q 'have stopped.*|alert|'"
-hba; watch; ok "they are back: temperature and notice" "[ \$(get) = 60000 ] && notes | grep -q 'Back to normal: HBA'"
+hba; watch; ok "they are back: temperature and notice" "[ \$(get) = 60000 ] && notes | grep -q 'Solved: HBA'"
 
 echo "== drives"
 save "HBA=yes&STORCLI=/mnt/pool/tools/storcli64&OUT_FILE=$OUT&DRIVES=yes&CRC_LIMIT=10&TIMEOUT_LIMIT=1&UPS=yes&UPS_ERRORS=5&UPS_RUNTIME=10" >/dev/null; watch
@@ -138,9 +141,9 @@ watch; ok "the log is rotated: none is lost or counted twice (6)" "notes | grep 
 printf '%s tower usbhid-ups[1]: nut_libusb_get_report: Input/Out' "$(date '+%b %e %H:%M:%S')" >>$L; watch; echo 'put Error' >>$L; watch; ok "a half-written line waits for its end" "grep -q '\"ups\":7' $R/watch.json"
 log "usbhid-ups[1]: nut_libusb_get_report: Input/Output Error" "-30 hours"; watch; ok "a line from yesterday is not in the 24 hours" "php -r '\$s = json_decode(file_get_contents(\"$R/watch.json\"), true); exit(array_sum(array_column(\$s[\"usb\"], 1)) === 7 ? 0 : 1);'"
 echo down >$T/ups; for i in 1 2 3 4; do watch; done; ok "4 minutes of silence: quiet" "[ -z \"\$(notes)\" ]"; watch; watch; ok "the fifth: one alert" "[ \$(notes | grep -c 'not reporting.*Data stale.*|alert|') = 1 ]"
-echo "OL 480" >$T/ups; watch; ok "it is back: one notice" "[ \$(notes | grep -c 'Back to normal: UPS') = 1 ]"; for i in 1 2 3 4; do watch; done; ok "8 minutes of runtime on mains: one warning" "[ \$(notes | grep -c 'would not last long') = 1 ]"
+echo "OL 480" >$T/ups; watch; ok "it is back: one notice" "[ \$(notes | grep -c 'Solved: UPS') = 1 ]"; for i in 1 2 3 4; do watch; done; ok "8 minutes of runtime on mains: one warning" "[ \$(notes | grep -c 'would not last long') = 1 ]"
 echo "OB_DISCHRG 300" >$T/ups; for i in 1 2 3 4 5 6; do watch; done; ok "on battery nothing is added to NUT's own messages" "[ -z \"\$(notes)\" ]"
-echo "OL_RB 1800" >$T/ups; watch; n=$(notes); ok "the battery flag warns, the runtime is fine again" "echo \"\$n\" | grep -q 'asks for a new battery' && echo \"\$n\" | grep -q 'Back to normal.*last long'"
+echo "OL_RB 1800" >$T/ups; watch; n=$(notes); ok "the battery flag warns, the runtime is fine again" "echo \"\$n\" | grep -q 'asks for a new battery' && echo \"\$n\" | grep -q 'Solved.*last long'"
 echo "OL 1800" >$T/ups; watch; notes >/dev/null
 
 echo "== reboot"
