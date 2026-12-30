@@ -4,7 +4,7 @@ An Unraid plugin that watches three things Unraid does not show well: the temper
 
 It can also pass the HBA's temperature on to a fan controller such as [CoolerControl](https://gitlab.com/coolercontrol/coolercontrol), through a small file.
 
-> **Status:** new. It has been tested against stand-ins for storcli, NUT, SMART tables and the system log, not yet on real hardware.
+> **Status:** new. Readings and the fan file's takeover from an older script work on a real server with Unraid 7.4, an LSI 9305-16i and a CyberPower UPS. Failures, such as a lost reading or a silent UPS, have only been tested against stand-ins.
 
 ## Install
 
@@ -28,7 +28,7 @@ Needs Unraid 6.12 or newer. The HBA part needs Broadcom's `storcli64`, which you
 | UPS: connection | The system log | NUT's USB driver logs 50 errors in 24 hours |
 | UPS: state | `upsc`, every minute | NUT gets no data for 5 minutes, the UPS asks for a new battery, or a full battery would last less than 10 minutes |
 
-All limits can be changed, and 0 turns a warning off. Old CRC errors are the starting point: only new ones count. No drive is ever spoken to, so none is woken up.
+All limits can be changed, and 0 turns a warning off. Some CyberPower models log thousands of USB errors a day with NUT while they work normally ([NUT issue 2854](https://github.com/networkupstools/nut/issues/2854)): set that limit well above your usual count. Old CRC errors are the starting point: only new ones count. No drive is ever spoken to, so none is woken up.
 
 Unraid also has its own warning for each rise of a drive's CRC count. This plugin's warning is for a count that keeps rising.
 
